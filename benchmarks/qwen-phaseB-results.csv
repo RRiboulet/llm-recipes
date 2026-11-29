@@ -1,0 +1,5 @@
+config,tps_run1,tps_run2,tps_run3
+B1-winget-mtp2,13.58,17.33,18.47
+B2-winget-mtp4,9.06,11.80,13.40
+B3-b12649-mtp2,13.54,13.41,14.81
+B4-b12649-mtp4,9.22,11.17,10.74

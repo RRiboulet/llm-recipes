@@ -7,7 +7,7 @@ Tuned llama.cpp recipes for running frontier open-weight LLMs on a modest Window
 | Recipe | Model | Quant | Active params | Measured decode | Context |
 |---|---|---|---|---|---|
 | [Inkling 2 Mini](#inkling-2-mini-recipe) | thinkingmachines/Inkling-2-Mini (26.4B MoE) | unsloth UD-Q3_K_XL | 5.4B eff. | **~9.1 t/s** (empty to 8k-filled ctx) | 131 072 |
-| [Qwen 3.6 35B A3B](#qwen-36-35b-a3b-recipe) | Qwen3.6-35B-A3B | unsloth UD-Q3_K_XL | ~3B | ~18 t/s | 65 536 |
+| [Qwen 3.6 35B A3B](#qwen-36-35b-a3b-recipe) | Qwen3.6-35B-A3B | unsloth UD-Q3_K_XL | ~3B | **~21 t/s** (MTP on; 19.3 at 6.4k fill) | 131 072 |
 
 Both use the same trick that makes MoE models viable on an 8 GB GPU + slow DDR4:
 **attention, KV cache, dense layers and the draft model live in VRAM (512 GB/s); the expert weights live in system RAM (~48 GB/s)**, split with `--n-cpu-moe`. With only 3-5B active parameters per token, the RAM traffic per token stays small enough for usable speeds.
@@ -81,7 +81,47 @@ Engine (portable, no install): `app-b12649-mix-c7059d6-windows-x64-vulkan.zip` f
 
 ## Qwen 3.6 35B A3B recipe
 
-The pre-existing reference recipe (see `scripts/start-qwen.ps1`): Qwen3.6-35B-A3B-UD-Q3_K_XL, ctx 65536, threads 6, all-layers-offload with q8_0 KV, Qwen-style sampling (0.6/0.95/20), ~18 t/s. Note: its draft-mtp toggle is unstable on Vulkan.
+Qwen3.6-35B-A3B-UD-Q3_K_XL (17.2 GB) on the **winget llama.cpp b11433 (Vulkan)** — the engine already on PATH; the newer builds measured *slower* for this model (Unsloth b12649: ~11 vs ~12.5 t/s no-MTP; its optimizations are Inkling-specific). The measured-best config below updates the original script: `--no-mmap` removed (b11433 rejects it), `--n-cpu-moe 36` instead of 32, threads 8 instead of 6, ctx 131072, and **draft-mtp ON at depth 2 — validated stable** (50-95% acceptance, no invalid tokens; the old "unstable on Vulkan" note predates this build).
+
+```powershell
+# scripts/start-qwen.ps1
+llama-server `
+  --model "C:\Users\Ronan\LLM\models\qwen\qwen3.6\Qwen3.6-35B-A3B-UD-Q3_K_XL.gguf" `
+  --host 0.0.0.0 --port 8080 --alias qwen3.6-35b-a3b-local `
+  --ctx-size 131072 --parallel 1 `
+  --n-gpu-layers 99 --n-cpu-moe 36 `
+  --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 `
+  --threads 8 --threads-batch 8 --ubatch-size 256 `
+  --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0.0 `
+  --repeat-penalty 1.00 --presence-penalty 0.00 `
+  --spec-type draft-mtp --spec-draft-n-max 2 `
+  --jinja
+```
+
+The GGUF contains embedded MTP head tensors — `draft-mtp` needs no separate draft model. Set `$EnableMTP = $false` in the script if you ever see invalid-token errors on a future build (costs ~30% decode speed).
+
+### Measured (winget b11433, ctx 131072, q8_0 KV, threads 8)
+
+| Config | Decode t/s |
+|---|---|
+| no MTP | 9.9–12.6 |
+| draft-mtp depth 2, n-cpu-moe 32 (old recipe) | 13.6–18.5 |
+| **draft-mtp depth 2, n-cpu-moe 36** | **20.3–21.3** |
+| draft-mtp depth 2, n-cpu-moe 48 (all experts CPU) | 15.9–18.4 |
+| draft-mtp depth 2, n-cpu-moe 40 / 44 / 28 / 24 | 11.1–14.6 / 12.2–13.9 |
+| draft-mtp depth 4 | 9.1–13.4 (rejected drafts waste compute) |
+| threads 6 vs 8 (ncmoe 32 + mtp2) | 16.1–16.9 vs 17.3–18.5 |
+| Unsloth b12649 + mtp2 (engine comparison) | 13.4–14.8 |
+| **6.4k context filled, ncmoe 36 + mtp2** | **19.3** (decode barely drops) |
+| 6.4k context filled, ncmoe 32 + mtp2 (old recipe) | 13.8 |
+
+Prompt processing: **75.8 t/s** at n-cpu-moe 36 vs 40 t/s at 32 (6.4k tokens). The split profile is non-monotonic — 36 experts-on-CPU is the sweet spot on every dimension (empty-ctx decode, filled-ctx decode, PP); 40/44 fall off a cliff. See `benchmarks/qwen-phase*.csv`.
+
+### Notes
+
+- The old `start-qwen.ps1` (Sep 2026) referenced `--no-mmap`, which winget b11433 rejects (`error: invalid argument: --no-mmap`) — the updated script drops it (it only affected load behavior, not steady-state speed).
+- The SYCL build in `C:\Users\Ronan\LLM\llama.cpp\` (b8759) predates the Qwen3.6 architecture and cannot load this model.
+- Thinking model: responses come back with `reasoning_content` first; give it enough `max_tokens` or the answer stays inside the reasoning block.
 
 ## Benchmarks
 
