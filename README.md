@@ -19,8 +19,9 @@ Both use the same trick that makes MoE models viable on an 8 GB GPU + slow DDR4:
 ### The command
 
 ```powershell
-# scripts/start-inkling.ps1
-llama-server `
+# Recommended: just run scripts\start-inkling.bat
+# Or copy-paste — note the FULL PATH to the Unsloth build:
+& "C:\Users\Ronan\LLM\llama.cpp-unsloth\llama-server.exe" `
   --model   "C:\Users\Ronan\LLM\models\inkling\inkling2-mini\Inkling-2-Mini-UD-Q3_K_XL.gguf" `
   --mmproj  "C:\Users\Ronan\LLM\models\inkling\inkling2-mini\mmproj-F16.gguf" `
   --host 0.0.0.0 --port 8080 --alias inkling2-mini-local `
@@ -31,6 +32,10 @@ llama-server `
   --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0 `
   --jinja
 ```
+
+> If you get `error loading model: unknown model architecture: 'inkling2_loop'`, you ran an old
+> `llama-server` (e.g. the winget b11433 on PATH) instead of the Unsloth b12649 binary — use the
+> full path above or the start script.
 
 ⚠️ **Use `llama-server.exe` from the Unsloth prebuilt (`llama.cpp-unsloth/`), not the winget build.** Inkling needs llama.cpp ≥ b12611 with the per-expert NVFP4 scale fix (#32704) — older builds run but produce garbage (perplexity ~130 instead of 7.65). Unsloth's b12649-mix-c7059d6 Vulkan build also decodes Inkling ~1.2-1.9× faster than mainline llama.cpp on non-CUDA GPUs and supports the DSpark drafter.
 
