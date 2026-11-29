@@ -1,0 +1,55 @@
+0.00.112.909 I srv  llama_server: initializing ...
+0.00.112.924 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.113.526 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.118.393 I srv    load_model: loading model 'C:/Users/Ronan/LLM/models/inkling/inkling2-mini/Inkling-2-Mini-UD-Q3_K_XL.gguf'
+0.01.557.315 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+0.01.836.349 W llama_model_loader: tensor overrides to CPU are used with mmap enabled - consider using --load-mode none for better performance
+0.05.465.763 I cmn          init: llama threadpool init, n_threads = 8
+0.05.854.903 I common_speculative_init_result: loading draft model 'C:/Users/Ronan/LLM/models/inkling/inkling2-mini/dspark-Inkling-2-Mini-Q8_0.gguf'
+0.06.889.332 W resolve_fused_ops: layer 0 is assigned to device Vulkan0 but Flash Attention over K/V rows is assigned to device CPU (usually due to missing support)
+0.06.889.338 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+0.07.433.411 I srv    load_model: loaded multimodal model, 'C:/Users/Ronan/LLM/models/inkling/inkling2-mini/mmproj-F16.gguf'
+0.07.433.437 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 8192, kv_unified = 'true'
+0.07.433.488 I common_speculative_impl_draft_dflash: adding speculative implementation 'draft-dspark'
+0.07.433.491 I common_speculative_impl_draft_dflash: - n_max=3, n_min=0, p_min=0.00
+0.07.433.492 I common_speculative_impl_draft_dflash: - block_size=8, mask_token_id=0, n_extract=4
+0.07.433.581 I common_speculative_impl_draft_dspark: - sample_from_anchor=false, has_markov_context=true
+0.07.439.785 I init: DFlash target features via device buffer
+0.07.592.024 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.07.592.062 I srv  server_run_i: model loaded
+0.07.593.244 I srv  server_on_li: listening on http://127.0.0.1:8090
+0.07.961.834 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.07.961.856 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.31.253.400 I slot print_timing: id  0 | task 0 | n_gen =    100, tg =   4.62 t/s, tg_3s =   4.67 t/s
+0.34.434.166 I slot print_timing: id  0 | task 0 | n_gen =    114, tg =   4.59 t/s, tg_3s =   4.40 t/s
+0.37.688.545 I slot print_timing: id  0 | task 0 | n_gen =    126, tg =   4.49 t/s, tg_3s =   3.69 t/s
+0.38.161.761 I slot print_timing: id  0 | task 0 | prompt eval time =    1870.65 ms /    15 tokens (  124.71 ms per token,     8.02 tokens per second)
+0.38.161.779 I slot print_timing: id  0 | task 0 |        eval time =   28332.31 ms /   128 tokens (  223.09 ms per token,     4.48 tokens per second)
+0.38.161.780 I slot print_timing: id  0 | task 0 |       total time =   30202.96 ms /   143 tokens
+0.38.161.782 I slot print_timing: id  0 | task 0 |    graphs reused =         72
+0.38.161.783 I slot print_timing: id  0 | task 0 |   graph reallocs =          2    /     0        (same size) / (changed size)
+0.38.161.790 I slot print_timing: id  0 | task 0 | draft acceptance = 0.22973 (   51 accepted /   222 generated), mean len =  1.68
+0.38.161.860 I slot      release: id  0 | task 0 | stop processing: n_tokens = 142, truncated = 0
+0.38.262.071 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 1.000 (> 0.100 thold), f_keep = 0.106
+0.38.272.400 I slot launch_slot_: id  0 | task 79 | processing task, is_child = 0
+1.03.450.757 I slot print_timing: id  0 | task 79 | n_gen =    100, tg =   3.98 t/s, tg_3s =   4.02 t/s
+1.06.490.676 I slot print_timing: id  0 | task 79 | n_gen =    112, tg =   3.98 t/s, tg_3s =   3.95 t/s
+1.09.581.734 I slot print_timing: id  0 | task 79 | n_gen =    126, tg =   4.03 t/s, tg_3s =   4.53 t/s
+1.09.998.009 I slot print_timing: id  0 | task 79 | prompt eval time =     324.01 ms /     4 tokens (   81.00 ms per token,    12.35 tokens per second)
+1.09.998.018 I slot print_timing: id  0 | task 79 |        eval time =   31404.80 ms /   128 tokens (  247.28 ms per token,     4.04 tokens per second)
+1.09.998.019 I slot print_timing: id  0 | task 79 |       total time =   31728.81 ms /   132 tokens
+1.09.998.020 I slot print_timing: id  0 | task 79 |    graphs reused =        165
+1.09.998.021 I slot print_timing: id  0 | task 79 |   graph reallocs =          3    /     0        (same size) / (changed size)
+1.09.998.028 I slot print_timing: id  0 | task 79 | draft acceptance = 0.10526 (   30 accepted /   285 generated), mean len =  1.31
+1.09.998.084 I slot      release: id  0 | task 79 | stop processing: n_tokens = 142, truncated = 0
+1.10.097.633 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 1.000 (> 0.100 thold), f_keep = 0.106
+1.10.113.420 I slot launch_slot_: id  0 | task 178 | processing task, is_child = 0
+1.26.553.795 I slot print_timing: id  0 | task 178 | n_gen =    102, tg =   6.26 t/s, tg_3s =   6.32 t/s
+1.29.818.034 I slot print_timing: id  0 | task 178 | n_gen =    122, tg =   6.23 t/s, tg_3s =   6.13 t/s
+1.31.246.956 I slot print_timing: id  0 | task 178 | prompt eval time =     297.44 ms /     4 tokens (   74.36 ms per token,    13.45 tokens per second)
+1.31.246.967 I slot print_timing: id  0 | task 178 |        eval time =   20838.21 ms /   128 tokens (  164.08 ms per token,     6.09 tokens per second)
+1.31.246.969 I slot print_timing: id  0 | task 178 |       total time =   21135.65 ms /   132 tokens
+1.31.246.969 I slot print_timing: id  0 | task 178 |    graphs reused =        227
+1.31.246.971 I slot print_timing: id  0 | task 178 |   graph reallocs =          4    /     0        (same size) / (changed size)
+1.31.246.978 I slot print_timing: id  0 | task 178 | draft acceptance = 0.31771 (   61 accepted /   192 generated), mean len =  1.94
+1.31.247.040 I slot      release: id  0 | task 178 | stop processing: n_tokens = 142, truncated = 0

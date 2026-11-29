@@ -1,0 +1,7 @@
+config,tps_run1,tps_run2,tps_run3
+r3-moe24-131k | 7.70 | 8.07 | 8.01
+r3-moe20-131k | 8.01 | 8.28 | 8.48
+r3-moe16-131k | 8.54 | 8.72 | 8.71
+r3-moe18-131k-ub256 | 8.40 | 8.69 | 8.80
+r3-moe18-131k-8kfill | ERR | ERR | ERR
+r3-moe24-131k-8kfill | ERR | ERR | ERR

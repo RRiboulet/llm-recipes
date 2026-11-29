@@ -1,0 +1,153 @@
+# Local LLM Recipes
+
+Tuned llama.cpp recipes for running frontier open-weight LLMs on a modest Windows box:
+
+> **Rig**: Intel i5-12400F (6C/12T) · 32 GB DDR4-3000 dual channel (~48 GB/s) · Intel Arc A750 8 GB (Vulkan) · Windows 11
+
+| Recipe | Model | Quant | Active params | Measured decode | Context |
+|---|---|---|---|---|---|
+| [Inkling 2 Mini](#inkling-2-mini-recipe) | thinkingmachines/Inkling-2-Mini (26.4B MoE) | unsloth UD-Q3_K_XL | 5.4B eff. | **~9.1 t/s** (empty to 8k-filled ctx) | 131 072 |
+| [Qwen 3.6 35B A3B](#qwen-36-35b-a3b-recipe) | Qwen3.6-35B-A3B | unsloth UD-Q3_K_XL | ~3B | ~18 t/s | 65 536 |
+
+Both use the same trick that makes MoE models viable on an 8 GB GPU + slow DDR4:
+**attention, KV cache, dense layers and the draft model live in VRAM (512 GB/s); the expert weights live in system RAM (~48 GB/s)**, split with `--n-cpu-moe`. With only 3-5B active parameters per token, the RAM traffic per token stays small enough for usable speeds.
+
+## Inkling 2 Mini recipe
+
+[Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) is Thinking Machines Lab's "small" multimodal model: 26.4B total parameters, **5.4B effective active**, Apache 2.0, 1M native context, image input, adjustable reasoning depth. Its party trick is a **looped transformer**: the 24-layer model runs layers 6-17 three times per token (48 layer applications from 24 layers of weights), each pass keeping its own KV and conv cache.
+
+### The command
+
+```powershell
+# scripts/start-inkling.ps1
+llama-server `
+  --model   "C:\Users\Ronan\LLM\models\inkling\inkling2-mini\Inkling-2-Mini-UD-Q3_K_XL.gguf" `
+  --mmproj  "C:\Users\Ronan\LLM\models\inkling\inkling2-mini\mmproj-F16.gguf" `
+  --host 0.0.0.0 --port 8080 --alias inkling2-mini-local `
+  --ctx-size 131072 --parallel 1 `
+  --n-gpu-layers 99 --n-cpu-moe 16 `
+  --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 `
+  --threads 8 --threads-batch 8 --ubatch-size 256 `
+  --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0 `
+  --jinja
+```
+
+⚠️ **Use `llama-server.exe` from the Unsloth prebuilt (`llama.cpp-unsloth/`), not the winget build.** Inkling needs llama.cpp ≥ b12611 with the per-expert NVFP4 scale fix (#32704) — older builds run but produce garbage (perplexity ~130 instead of 7.65). Unsloth's b12649-mix-c7059d6 Vulkan build also decodes Inkling ~1.2-1.9× faster than mainline llama.cpp on non-CUDA GPUs and supports the DSpark drafter.
+
+### Why each flag
+
+| Flag | Value | Why |
+|---|---|---|
+| `--model` UD-Q3_K_XL | 13.6 GB | Unsloth Dynamic 3.1 quant, 96.3% top-token agreement vs the lossless Q8_K_XL; experts land at 2-3 bit, attention/dense at 6-8 bit. Same tier as the Qwen recipe. |
+| `--mmproj mmproj-F16` | 0.64 GB | Vision encoder (image input). Drop it for text-only to save VRAM. |
+| `--model-draft` + `--spec-type draft-dspark` | off | **Benchmarked and disabled**: the DSpark drafter taps the looped decode path, and on this hybrid GPU/RAM split the device ping-pong makes it 35-60% *slower* (see `benchmarks/sweep2-results.csv`). Great on full-GPU setups, not here. |
+| `--n-gpu-layers 99` | | Put everything possible on the GPU. |
+| `--n-cpu-moe 16` | tuned | Experts of layers 0-15 stay in RAM; layers 16-23's experts (≈2.9 GB) fit in VRAM. 16 was the fastest split that still fits alongside the 131k KV cache (12 and 14 OOM at this ctx). |
+| `--flash-attn on` | | Required for the banded/quantized-KV attention path (20 of 24 layers are sliding-window 1024). |
+| `--cache-type-k/v q8_0` | | KV cache at 8 bit. The looped layers keep 3 KV copies each, so 131k ctx costs ~2.2 GB of KV in q8_0 vs ~4.4 GB in F16. Unsloth's build fixed the old "q8_0 KV uses more VRAM than F16" bug. |
+| `--threads 8` | | Beats 6 by ~25% and destroys 12 by ~60% on the 6C/12T i5-12400F (both CPU-expert GEMMs and queue sync benefit from 6P+2HT). |
+| `--temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0` | | **Official Inkling recommendation: no truncation.** Do not copy Qwen-style 0.6/0.95/20 sampling here. |
+| `--jinja` | | Applies the model's chat template, incl. `reasoning_effort` (default `high`; the server also accepts per-request `reasoning_effort`: none/minimal/low/medium/high/xhigh/max). |
+| `--ctx-size 131072` | | 128k fits VRAM thanks to the hybrid attention design (only 4 global layers scale with context). Native max is 1M. |
+
+### Sampling differences vs Qwen
+
+Inkling 2 Mini was trained to be sampled at **temperature 1.0 with no truncation** (top-p 1.0, top-k 0, min-p 0), per the model card, generation config and Unsloth's guide. The Qwen recipe's 0.6/0.95/20 settings will noticeably degrade Inkling's output.
+
+### Files
+
+```
+models/inkling/inkling2-mini/
+├── Inkling-2-Mini-UD-Q3_K_XL.gguf    13.6 GB   main model (unsloth/Inkling-2-Mini-GGUF)
+├── dspark-Inkling-2-Mini-Q8_0.gguf    0.5 GB   DSpark drafter (same repo)
+└── mmproj-F16.gguf                    0.6 GB   vision projector (same repo)
+```
+
+Download:
+```bash
+pip install -U huggingface_hub
+hf download unsloth/Inkling-2-Mini-GGUF `
+  Inkling-2-Mini-UD-Q3_K_XL.gguf mmproj-F16.gguf dspark-Inkling-2-Mini-Q8_0.gguf `
+  --local-dir C:\Users\Ronan\LLM\models\inkling\inkling2-mini
+```
+
+Engine (portable, no install): `app-b12649-mix-c7059d6-windows-x64-vulkan.zip` from
+[unslothai/llama.cpp releases](https://github.com/unslothai/llama.cpp/releases/tag/b12649-mix-c7059d6), extracted to `C:\Users\Ronan\LLM\llama.cpp-unsloth\`.
+
+## Qwen 3.6 35B A3B recipe
+
+The pre-existing reference recipe (see `scripts/start-qwen.ps1`): Qwen3.6-35B-A3B-UD-Q3_K_XL, ctx 65536, threads 6, all-layers-offload with q8_0 KV, Qwen-style sampling (0.6/0.95/20), ~18 t/s. Note: its draft-mtp toggle is unstable on Vulkan.
+
+## Benchmarks
+
+Measured on this machine (Unsloth b12649-mix-c7059d6 Vulkan, Arc A750 8 GB, i5-12400F, 32 GB DDR4-3000). Decode = tok/s during generation; PP = prompt-processing tok/s. Reproduction scripts in `benchmarks/`.
+
+### Decode: threads (ctx 8192, all experts on CPU)
+
+| threads | 6 | **8** | 10 | 12 |
+|---|---|---|---|---|
+| t/s | 6.1–7.2 | **7.7–8.1** | 5.8 | 3.0–3.2 |
+
+### Decode: `--n-cpu-moe` split (threads 8, ctx 131072, `--parallel 1`, q8_0 KV, no draft)
+
+| n-cpu-moe | 24 (all CPU) | 20 | 18 | **16** | 12 (needs ≤ 32k ctx) |
+|---|---|---|---|---|---|
+| t/s | 7.7–8.1 | 8.0–8.5 | 8.3–8.5 | **8.5–8.7** | 8.7–8.9 (measured at 8k ctx) |
+
+Note: `--n-cpu-moe 18` measured pathologically slow (3.7 t/s) only in runs with `kv_unified=true` (auto 4 slots at small ctx); at `--parallel 1` it is normal. Avoid mid-loop splits (16 < N < 20 keeps the loop core consistent on one device).
+
+### Recipe config verification (n-cpu-moe 16, ctx 131072, threads 8, ubatch 256)
+
+| Scenario | Decode t/s | PP t/s |
+|---|---|---|
+| Empty context, 128-token generation | **9.0–9.2** | 9–13 (overhead-dominated) |
+| 6.8k tokens of context filled | **9.1** | **22** |
+
+Prompt processing is this setup's weak spot (per-token expert reads from DDR4). A 4k-token coding prompt takes ~3 minutes to ingest; decode afterwards is unaffected by context fill (hybrid attention: only 4 global layers scale with context).
+
+### DSpark speculative decoding — measured, and rejected
+
+| Config | t/s |
+|---|---|
+| n-cpu-moe 16, no drafter | **8.2** |
+| n-cpu-moe 16 + DSpark depth 2 | 3.1–3.7 |
+| n-cpu-moe 18, no drafter | 3.7 (4-slot artifact) |
+| n-cpu-moe 18 + DSpark depth 2 | 4.0–5.1 |
+| n-cpu-moe 18 + DSpark depth 3 | 4.0–6.1 |
+| ctx 131k, n-cpu-moe 18, DSpark depth 2 | 5.5–6.1 |
+| ctx 131k, n-cpu-moe 18, no drafter | **8.3–8.6** |
+
+The drafter taps decoder visits 5/23/41 of the looped sequence; on a split where parts of that path live on CPU, every draft step ping-pongs across PCIe. DSpark is a win on single-device GPUs (Unsloth measures 1.1-1.25×) but a 20-60% loss here. Toggle exists in the script for future builds.
+
+### Also tested, no effect
+
+- `--moe-cache-mib auto` (dynamic expert VRAM cache): 8.1 t/s ≈ baseline at ctx 8192; no decode gain within 3×128-token runs.
+- `--load-mode none` (vs mmap): inconclusive/noisy, no gain.
+- `--ubatch-size 256` vs 512: no decode effect (PP knob).
+
+## Why llama.cpp (platform notes)
+
+- **Strata**: interesting new GGUF engine, but its Intel Arc support is Linux/SYCL-only — "the Mac and Windows builds have no Intel engine". Not usable on this box.
+- **vLLM / SGLang**: CUDA (some ROCm) datacenter stacks; no Intel Arc/Vulkan on Windows.
+- **Ollama**: for this model, Apple Silicon only; wraps llama.cpp anyway and lags on new architectures.
+- **MLX**: Apple-only. **Llama App / Unsloth Desktop**: fine GUIs, same engine underneath, less tunable.
+- **llama.cpp (Unsloth prebuilt, Vulkan)**: day-zero `inkling2_loop` support, DSpark speculative decoding, MoE CPU/GPU split, quantized KV with banded attention — the only engine with the full toolbox on Arc + Windows.
+
+## Model background
+
+- 24 layers, hidden 2304, 24 attn heads / 8 KV heads, head_dim 128, vocab 201k
+- MoE: 128 experts, 8 active per layer, no shared experts; experts of layers 0-19 stored NVFP4, layers 20-23 MXFP8 in the original checkpoint
+- Loop: layers 6-17 ×3 passes (`loop_config`: core 6-18, 3 passes, gate_rank 64)
+- Attention: 20/24 layers local (sliding window 1024), 4 global (5, 11, 17, 23); short-conv (sconv) attention with kernel 4
+- 1M context native; `reasoning_effort` via chat template; Apache 2.0
+
+Quant options (unsloth UD-Dynamic 3.1, top-token agreement vs UD-Q8_K_XL):
+
+| Quant | Size | Agreement | Note |
+|---|---|---|---|
+| UD-Q2_K_XL | 9.1 GB | 91.6% | fastest decode |
+| UD-IQ3_XXS | 11.7 GB | 94.7% | |
+| **UD-Q3_K_XL** | **13.6 GB** | **96.3%** | **this recipe** |
+| UD-IQ4_XS | 15.7 GB | 97.7% | |
+| UD-Q4_K_XL | 17.6 GB | 98.0% | best quality, needs the split too |
+| UD-Q8_K_XL | 22.9 GB | 100% | lossless, still fits 32 GB RAM |
