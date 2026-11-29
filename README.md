@@ -8,6 +8,7 @@ Tuned llama.cpp recipes for running frontier open-weight LLMs on a modest Window
 |---|---|---|---|---|---|
 | [Inkling 2 Mini](#inkling-2-mini-recipe) | thinkingmachines/Inkling-2-Mini (26.4B MoE) | unsloth UD-Q3_K_XL | 5.4B eff. | **~9.1 t/s** (empty to 8k-filled ctx) | 131 072 |
 | [Qwen 3.6 35B A3B](#qwen-36-35b-a3b-recipe) | Qwen3.6-35B-A3B | unsloth UD-Q3_K_XL | ~3B | **~21 t/s** (MTP on; 19.3 at 6.4k fill) | 131 072 |
+| [Gemma 4 26B A4B](#gemma-4-26b-a4b-recipe) | google/gemma-4-26B-A4B (25.2B MoE) | unsloth UD-Q3_K_XL | 3.8B | **~15–17 t/s** (empty ctx; 5–13 at 6.4k fill) | 262 144 |
 
 Both use the same trick that makes MoE models viable on an 8 GB GPU + slow DDR4:
 **attention, KV cache, dense layers and the draft model live in VRAM (512 GB/s); the expert weights live in system RAM (~48 GB/s)**, split with `--n-cpu-moe`. With only 3-5B active parameters per token, the RAM traffic per token stays small enough for usable speeds.
@@ -122,6 +123,83 @@ Prompt processing: **75.8 t/s** at n-cpu-moe 36 vs 40 t/s at 32 (6.4k tokens). T
 - The old `start-qwen.ps1` (Sep 2026) referenced `--no-mmap`, which winget b11433 rejects (`error: invalid argument: --no-mmap`) — the updated script drops it (it only affected load behavior, not steady-state speed).
 - The SYCL build in `C:\Users\Ronan\LLM\llama.cpp\` (b8759) predates the Qwen3.6 architecture and cannot load this model.
 - Thinking model: responses come back with `reasoning_content` first; give it enough `max_tokens` or the answer stays inside the reasoning block.
+
+## Gemma 4 26B A4B recipe
+
+**Why this one is the best Gemma for this box:** the dense 31B (30.7B active) would stream ~17 GB of weights over DDR4 every token (~1-2 t/s, unusable), and the 12B is weaker on every benchmark (MMLU Pro 77.2 vs 82.6, AIME 88.3 vs 77.5). Gemma-4-26B-A4B is a MoE with **3.8B active parameters** — the same trick as the Qwen/Inkling recipes: experts in RAM, attention + KV + dense in VRAM.
+
+Gemma-4-26B-A4B-UD-Q3_K_XL (12.9 GB) on the **Unsloth prebuilt b12649-mix-c7059d6 (Vulkan)** — use the FULL PATH (`C:\Users\Ronan\LLM\llama.cpp-unsloth\llama-server.exe`). The winget b11433 on PATH also loads `gemma4` but measured ~5-8% slower at the winning split. 256k native context fits in VRAM at q8_0 KV.
+
+```powershell
+# Recommended: just run scripts\start-gemma.bat
+# Or copy-paste — note the FULL PATH to the Unsloth build:
+& "C:\Users\Ronan\LLM\llama.cpp-unsloth\llama-server.exe" `
+  --model   "C:\Users\Ronan\LLM\models\gemma\gemma4-26b-a4b\gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf" `
+  --mmproj  "C:\Users\Ronan\LLM\models\gemma\gemma4-26b-a4b\mmproj-F16.gguf" `
+  --host 0.0.0.0 --port 8080 --alias gemma4-26b-a4b-local `
+  --ctx-size 262144 --parallel 1 `
+  --n-gpu-layers 99 --n-cpu-moe 22 `
+  --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 `
+  --threads 8 --threads-batch 8 --ubatch-size 1024 `
+  --temp 1.0 --top-p 0.95 --top-k 64 --min-p 0.0 `
+  --jinja
+```
+
+### Why each flag
+
+| Flag | Value | Why |
+|---|---|---|
+| `--model` UD-Q3_K_XL | 12.9 GB | Unsloth Dynamic quant, same tier as the other recipes; experts land at 2-3 bit. Fits 32 GB RAM with room for the 256k KV cache. |
+| `--mmproj mmproj-F16` | 1.2 GB | Vision encoder (image input). Drop it for text-only to save VRAM. |
+| `--model-draft` + `--spec-type draft-mtp` | off | **Benchmarked and disabled**: the MTP drafter (Q8_0, downloaded alongside) ping-pongs across the CPU/GPU expert split — mtp depth 2 ≈ 12 t/s, depth 4 ≈ 8 vs ~16 without (phase B). Same lesson as Inkling's DSpark: speculative decoding loses on hybrid splits. |
+| `--n-gpu-layers 99` | | Put everything possible on the GPU. |
+| `--n-cpu-moe 22` | tuned | Experts of layers 0-21 stay in RAM; layers 22-29's experts fit in VRAM alongside the 256k q8_0 KV. The split profile is non-monotonic again: 22 → 16.8-17.3 t/s, 24 → 16.1, 20 → 14.1, 30 (all CPU) → 14.5, 0 (all GPU) → 6.4. |
+| `--flash-attn on` | | Required for the banded/quantized-KV sliding-window attention (25 of 30 layers use window 1024). |
+| `--cache-type-k/v q8_0` | | 8-bit KV keeps the 256k context in VRAM. |
+| `--threads 8` | | 6 and 10 tie (~15-16 t/s), 12 collapses (4.9-12.5) on the 6C/12T i5-12400F. |
+| `--ubatch-size 1024` | | Opposite of the Inkling recipe: bigger ubatches are free for decode (~15 t/s at 256/512/1024) and PP scales up — 43.5 t/s @ 256 → 60 @ 512 → **70.6 @ 1024** on a 6k-token prompt. |
+| `--temp 1.0 --top-p 0.95 --top-k 64` | | **Google's official Gemma 4 sampling config** (model card + Unsloth docs). Do not copy the Qwen 0.6/0.95/20 or Inkling 1.0/1.0/0 settings here. |
+| `--jinja` | | Applies Gemma 4's chat template; thinking is on by default (`<|think|>` in the system prompt). Disable per server with `--chat-template-kwargs '{"enable_thinking":false}'`. |
+| `--ctx-size 262144` | | Full 256k native context — verified loading and decoding at this size on the 8 GB A750. |
+
+### Measured (Unsloth b12649, q8_0 KV, threads 8, empty context)
+
+| Config | Decode t/s |
+|---|---|
+| **ncmoe 22, ctx 131072 (ub 256)** | **16.8–17.3** |
+| ncmoe 22, ctx 262144 | 12.4–15.7 |
+| ncmoe 24 / 23 / 21 / 20 | 15.8–16.2 / 14.8–15.0 / 13.5–13.9 / 13.8–14.2 |
+| ncmoe 30 (all experts CPU) / ncmoe 0 (all GPU) | 14.3–14.6 / 6.3–6.4 |
+| winget b11433 @ ncmoe 22 / 24 | 15.1–16.2 / 15.0–16.5 (engine slightly behind) |
+| threads 6 / 10 / 12 @ ncmoe 22 | 14.5–16.6 / 15.4–17.0 / 4.9–12.5 |
+| MTP depth 2 / 4 @ ncmoe 22 (rejected) | 11.3–12.5 / 5.3–8.7 |
+| **6k-token fill, ctx 262144, ub 1024** | **decode 6.7–11.7, PP 70.6 t/s** |
+
+Unlike Inkling, decode **does** drop with context fill (5–13 t/s at 6k filled vs ~15–17 empty) — the 5 full-attention layers with 512-dim global heads scale with context on the A750. PP is the strong suit (~44-71 t/s). See `benchmarks/gemma-phase{A,B,C,D}-results.csv`.
+
+### Files
+
+```
+models/gemma/gemma4-26b-a4b/
+├── gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf   12.9 GB   main model (unsloth/gemma-4-26B-A4B-it-GGUF)
+├── mmproj-F16.gguf                       1.2 GB   vision projector (same repo)
+└── mtp-gemma-4-26B-A4B-it-Q8_0.gguf    0.46 GB   MTP drafter (same repo, MTP/ — disabled in the recipe)
+```
+
+Download:
+
+```bash
+pip install -U huggingface_hub
+hf download unsloth/gemma-4-26B-A4B-it-GGUF \
+  gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf mmproj-F16.gguf MTP/mtp-gemma-4-26B-A4B-it-Q8_0.gguf \
+  --local-dir C:\Users\Ronan\LLM\models\gemma\gemma4-26b-a4b
+```
+
+### Notes
+
+- Thinking model: responses come back with `reasoning_content` first; give it enough `max_tokens` or the answer stays inside the reasoning block (same as Qwen).
+- Both the winget b11433 and the Unsloth b12649 builds load the `gemma4` architecture fine and produce correct output via `/v1/chat/completions`; raw `/completion` prompts bypass the chat template and can look degenerate on this tokenizer — use the chat endpoint.
+- Model card: 30 layers, hidden 2816, 128 experts (8 active + 1 shared), sliding window 1024 with full attention every 6th layer, p-RoPE + unified KV on global layers, vocab 262k, Apache 2.0.
 
 ## Benchmarks
 

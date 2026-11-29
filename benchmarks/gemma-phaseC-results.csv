@@ -1,0 +1,5 @@
+config,tps_run1,tps_run2,tps_run3,extra
+fill6k-131k-ncmoe22,4.62,4.72,4.63,decode=4.62 prompt_n=6008 prompt_tps=43.5
+fill6k-262k-ncmoe22,8.99,11.36,11.66,decode=8.99 prompt_n=6008 prompt_tps=44.7
+fill6k-262k-ncmoe22-ub512,6.85,6.73,6.49,decode=6.85 prompt_n=6008 prompt_tps=60.4
+empty-262k-ncmoe22,12.37,13.50,14.61,decode=12.37 prompt_n=16 prompt_tps=18.6

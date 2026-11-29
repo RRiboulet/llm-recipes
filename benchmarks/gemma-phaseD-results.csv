@@ -1,0 +1,6 @@
+config,tps_run1,tps_run2,tps_run3,extra
+empty-ub256,15.15,13.60,14.63,decode=15.15 prompt_n=16 prompt_tps=19.0
+empty-ub512,15.10,15.07,15.09,decode=15.10 prompt_n=16 prompt_tps=18.6
+empty-ub1024,15.28,15.56,15.16,decode=15.28 prompt_n=16 prompt_tps=18.7
+fill6k-ub1024,7.24,7.28,6.70,decode=7.24 prompt_n=6008 prompt_tps=70.6
+fill6k-ub512-ncmoe24,13.29,13.24,13.33,decode=13.29 prompt_n=6008 prompt_tps=58.9

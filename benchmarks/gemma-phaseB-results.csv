@@ -1,0 +1,15 @@
+config,engine,tps_run1,tps_run2,tps_run3,extra
+ncmoe21,unsloth-b12649,13.87,13.50,13.59,decode=13.87 prompt_n=16 prompt_tps=17.3
+ncmoe22,unsloth-b12649,15.40,15.67,16.28,decode=15.40 prompt_n=16 prompt_tps=17.2
+ncmoe23,unsloth-b12649,14.98,14.92,14.78,decode=14.98 prompt_n=16 prompt_tps=20.7
+w-ncmoe22,winget-b11433,15.06,16.19,15.87,decode=15.06 prompt_n=16 prompt_tps=5.6
+t6-ncmoe22,unsloth-b12649,15.27,14.49,16.57,decode=15.27 prompt_n=16 prompt_tps=17.0
+t10-ncmoe22,unsloth-b12649,15.44,16.99,16.54,decode=15.44 prompt_n=16 prompt_tps=17.3
+t12-ncmoe22,unsloth-b12649,4.89,12.51,6.85,decode=4.89 prompt_n=16 prompt_tps=17.5
+mtp2-ncmoe22,unsloth-b12649,12.11,11.31,12.47,decode=12.11 prompt_n=16 prompt_tps=16.1
+mtp4-ncmoe22,unsloth-b12649,5.32,8.66,7.90,decode=5.32 prompt_n=16 prompt_tps=16.3
+mtp4-ncmoe30,unsloth-b12649,13.61,21.52,16.29,decode=13.61 prompt_n=16 prompt_tps=19.5
+fill6k-ncmoe22,unsloth-b12649,ERR,ERR,ERR,ERR
+fill6k-ncmoe24,unsloth-b12649,ERR,ERR,ERR,ERR
+fill6k-ub512,unsloth-b12649,ERR,ERR,ERR,ERR
+ctx262k-ncmoe22,unsloth-b12649,15.39,15.70,15.18,decode=15.39 prompt_n=16 prompt_tps=16.9
