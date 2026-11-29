@@ -1,0 +1,26 @@
+0.00.122.893 W DEPRECATED: argument '--flash-attn' specified multiple times, use comma-separated values instead (only last value will be used)
+0.00.122.902 W DEPRECATED: argument '--cache-type-k' specified multiple times, use comma-separated values instead (only last value will be used)
+0.00.122.907 W DEPRECATED: argument '--cache-type-v' specified multiple times, use comma-separated values instead (only last value will be used)
+0.00.123.026 I srv  llama_server: initializing ...
+0.00.123.040 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.123.643 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.134.777 I srv    load_model: loading model 'C:/Users/Ronan/LLM/models/inkling/inkling2-mini/Inkling-2-Mini-UD-Q3_K_XL.gguf'
+0.00.813.493 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+0.01.094.005 W llama_model_loader: tensor overrides to CPU are used with mmap enabled - consider using --load-mode none for better performance
+0.10.333.952 I cmn          init: llama threadpool init, n_threads = 8
+0.13.826.190 I srv    load_model: loaded multimodal model, 'C:/Users/Ronan/LLM/models/inkling/inkling2-mini/mmproj-F16.gguf'
+0.16.814.129 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 131072, kv_unified = 'false'
+0.16.832.099 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.16.832.347 I srv  server_run_i: model loaded
+0.16.833.404 I srv  server_on_li: listening on http://127.0.0.1:8090
+0.19.919.682 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.19.919.708 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+2.17.436.331 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   2048, progress = 0.60, t = 117.52 s / 17.43 tokens per second
+3.06.491.663 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   2887, progress = 0.85, t = 166.58 s / 17.33 tokens per second
+3.33.978.557 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   3399, progress = 1.00, t = 194.07 s / 17.51 tokens per second
+3.41.149.448 I slot print_timing: id  0 | task 0 | prompt eval time =  198335.02 ms /  3403 tokens (   58.28 ms per token,    17.16 tokens per second)
+3.41.149.459 I slot print_timing: id  0 | task 0 |        eval time =    2905.03 ms /    16 tokens (  193.67 ms per token,     5.16 tokens per second)
+3.41.149.460 I slot print_timing: id  0 | task 0 |       total time =  201240.05 ms /  3419 tokens
+3.41.149.461 I slot print_timing: id  0 | task 0 |    graphs reused =         14
+3.41.149.461 I slot print_timing: id  0 | task 0 |   graph reallocs =          4    /     0        (same size) / (changed size)
+3.41.152.763 I slot      release: id  0 | task 0 | stop processing: n_tokens = 3418, truncated = 0

@@ -103,7 +103,7 @@ Note: `--n-cpu-moe 18` measured pathologically slow (3.7 t/s) only in runs with 
 | Empty context, 128-token generation | **9.0–9.2** | 9–13 (overhead-dominated) |
 | 6.8k tokens of context filled | **9.1** | **22** |
 
-Prompt processing is this setup's weak spot (per-token expert reads from DDR4). A 4k-token coding prompt takes ~3 minutes to ingest; decode afterwards is unaffected by context fill (hybrid attention: only 4 global layers scale with context).
+Prompt processing is this setup's weak spot (per-token expert reads from DDR4): ~23 t/s. A 4k-token coding prompt takes ~3 minutes to ingest; decode afterwards is unaffected by context fill (hybrid attention: only 4 global layers scale with context). PP knob sweep (`benchmarks/pp-experiments.sh`): ubatch 256 = 22.9 t/s > 512 = 20.2 > 1024 = 17.5; `--moe-cache-mib auto` = 18.2; flash-attn off + F16 KV = 17.3. The recipe's settings are already the fastest combination found — for long prompts, prefer chunked/summarized context over giant pastes.
 
 ### DSpark speculative decoding — measured, and rejected
 
@@ -119,11 +119,12 @@ Prompt processing is this setup's weak spot (per-token expert reads from DDR4). 
 
 The drafter taps decoder visits 5/23/41 of the looped sequence; on a split where parts of that path live on CPU, every draft step ping-pongs across PCIe. DSpark is a win on single-device GPUs (Unsloth measures 1.1-1.25×) but a 20-60% loss here. Toggle exists in the script for future builds.
 
-### Also tested, no effect
+### Also tested, no effect (or worse)
 
-- `--moe-cache-mib auto` (dynamic expert VRAM cache): 8.1 t/s ≈ baseline at ctx 8192; no decode gain within 3×128-token runs.
+- `--moe-cache-mib auto` (dynamic expert VRAM cache): decode 8.1 t/s ≈ baseline; PP 18.2 vs 22.9 with plain ubatch 256. No gain.
 - `--load-mode none` (vs mmap): inconclusive/noisy, no gain.
-- `--ubatch-size 256` vs 512: no decode effect (PP knob).
+- Larger ubatches: no decode effect, and *slower* prompt processing (ubatch 512: 20.2 t/s PP, 1024: 17.5 vs 22.9 at 256) — keep `--ubatch-size 256`.
+- Flash-attn off + F16 KV: PP 17.3 t/s (worse) and KV would not fit 131k ctx. Keep fa on + q8_0.
 
 ## Why llama.cpp (platform notes)
 

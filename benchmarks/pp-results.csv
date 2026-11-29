@@ -1,0 +1,6 @@
+config,prompt_tps,decode_tps
+ub256 (recipe),22.9,8.25
+ub512,20.2,8.56
+ub1024,17.0,7.69
+ub512+moe-cache-mib auto,17.5,8.02
+flash-attn off + F16 KV + ub512,17.2,5.16

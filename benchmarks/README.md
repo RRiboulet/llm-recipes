@@ -25,5 +25,5 @@ Methodology: `llama-server` launched per config, warmed with one request, then 3
 3. **Mid-loop splits are pathological** when `kv_unified` is on (4 auto slots): `--n-cpu-moe 18` → 3.7 t/s vs 8.4 at `--parallel 1`. Keep the loop core (layers 6-17) on one side of the split.
 4. **DSpark hurts on this hybrid split** (-20 to -60%): the drafter taps the looped decode path; with experts on CPU, each draft step pays PCIe roundtrips. Disabled in the recipe.
 5. **Decode is insensitive to context fill** (~9.1 t/s empty and at 6.8k tokens): only 4 global layers scale with context; 20/24 layers use 1024-token sliding windows.
-6. **PP is the bottleneck** (~22 t/s): prompt tokens route through CPU experts from DDR4. Prefer chunked/summarized prompts over giant pastes; decode speed afterwards is unaffected.
-7. `--moe-cache-mib auto`, `--load-mode none`, ubatch size: no measurable decode effect in these tests.
+6. **PP is the bottleneck** (~23 t/s): prompt tokens route through CPU experts from DDR4. Prefer chunked/summarized prompts over giant pastes; decode speed afterwards is unaffected. Best PP knob: ubatch 256 (22.9 t/s) > 512 (20.2) > 1024 (17.5); `--moe-cache-mib auto` 18.2; flash-attn off + F16 KV 17.3 — the recipe's settings are the fastest combination found.
+7. `--moe-cache-mib auto`, `--load-mode none`: no measurable decode effect in these tests.
