@@ -7,7 +7,7 @@ set -u
 LLAMA=/c/Users/Ronan/LLM/llama.cpp-unsloth/llama-server.exe
 MDL=/c/Users/Ronan/LLM/models/qwen/qwen4/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf
 PORT=8090
-BASE=/c/Users/Ronan/LLM/llm-recipes/benchmarks
+BASE=${BASE:-/c/Users/Ronan/LLM/llm-recipes/benchmarks}
 LOGDIR=$BASE/logs
 PROMPT='{"prompt": "Write a detailed technical essay about the history and future of computer graphics hardware:", "n_predict": 128, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "stream": false}'
 MTP2="--spec-type draft-mtp --spec-draft-n-max 2"

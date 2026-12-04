@@ -1,0 +1,20 @@
+# Final recipe verification — scripts/start-qwen4.ps1 run as-is on 2026-12-04
+# Engine: Unsloth b12966-mix-e49c75f (Vulkan) · model: UD-Q3_K_XL 2-shard + mmproj-F16
+# Flags: ncmoe 36, MTP draft-mtp d1, t8, ub 256, ctx 131072, q8_0 KV, mmap+lazy, -ot per_layer_token_embd=CPU
+
+server log excerpts:
+  load_model: loading model 'C:\Users\Ronan\LLM\models\qwen\qwen4\UD-Q3_K_XL\Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf'
+  load_model: loaded multimodal model, 'C:\Users\Ronan\LLM\models\qwen\qwen4\mmproj-F16.gguf'
+  load_model: initializing, n_slots = 1, n_ctx_slot = 131072, kv_unified = 'false'
+  W srv init: chat template supports preserving reasoning, it is enabled by default
+  srv server_on_li: listening on http://0.0.0.0:8080
+
+chat sanity (v1/chat/completions, "capital of France"):
+  content='The capital of France is Paris.' reasoning_len=115 completion_tokens=34
+  eval 34 tokens / 17.53 t/s · draft acceptance = 0.88889 (16/18), mean len = 1.89
+
+raw completion (128 tokens, official thinking sampling):
+  eval 128 tokens / 16.54 t/s · draft acceptance = 0.57500 (46/80), mean len = 1.57
+
+verdict: recipe config reproduced end to end from the committed script — decode in the
+validated 16.4-17.4 t/s band, correct output, healthy MTP drafting, no invalid tokens.

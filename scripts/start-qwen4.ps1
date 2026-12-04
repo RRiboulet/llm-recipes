@@ -16,21 +16,34 @@
 #
 # Engram : --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU demand-pages the
 #          n-gram table from SSD/RAM instead of loading it into VRAM (Unsloth's Qwen4 guide).
+#          --load-mode none measured SLOWER (15.2 vs 16.0+ t/s medians) - do not switch.
 #
-# Day-zero recipe: --n-cpu-moe 36 is carried over from the Qwen3.6 sweep as a starting
-#          point, NOT yet benchmarked for Qwen4 on this rig - sweep it with
-#          benchmarks/bench-qwen4.sh and update this value.
+# Measured (this machine, full sweep in the llm-recipes repo benchmarks/qwen4-phase*.csv):
+#   empty ctx : ~16.4-17.4 t/s  (median 16.5 over 5 runs; best warm runs 18.3-18.7)
+#   6.4k fill : ~13.7 t/s decode, ~147 t/s PP  (ub 256; PP 174 t/s at ub 1024 but decode
+#               drops to ~10.7 there - decode-priority wins for coding-agent use)
+#   PP        : ~2x Qwen3.6 (75.8 t/s) - the engram + DeltaNet arch trades decode for PP
+#   ctx 262144: loads and runs at ~11-13 t/s (fits 8 GB VRAM, ~30% decode cost) - kept
+#               131072 as the sweet spot; native max is 1M
+#
+# Tuned vs the day-zero draft (all measured, see benchmarks/):
+#   - --n-cpu-moe 36 CONFIRMED (same winner as Qwen3.6; profile: 28->14.0 32->13.3
+#     38->15.3 40->15.4 42->13.9 44->14.9 vs 36->16.1+ warm medians)
+#   - draft-mtp depth 2 -> 1: d1 beats d2 on this hybrid GPU/RAM split (17.2 vs 16.2
+#     warm medians; acceptance 0.5-0.9, no invalid tokens). Unsloth's d2 default is
+#     tuned for full-GPU rigs. d4 much worse (12.6), no-MTP 14.6.
+#   - --moe-cache-mib auto and --load-mode none: benchmarked and REJECTED (no gain).
 #
 # Sampling: Qwen4 thinking mode is temp 1.0 / top-p 0.95 / top-k 20 (NOT Qwen3.6's
 #          0.6/0.95/20). Non-thinking: --reasoning off + temp 0.7 / top-p 0.8 /
 #          presence-penalty 1.5 (model card).
 
-$EnableMTP = $true      # MTP head is embedded in the quant; depth 2 is Unsloth's default (~1.3x decode)
+$EnableMTP = $true      # MTP head is embedded in the quant; depth 1 measured fastest here
 $EnableVision = $true   # set $false for text-only to save ~0.9 GB VRAM
 
 $mtpArgs = @()
 if ($EnableMTP) {
-    $mtpArgs = @("--spec-type", "draft-mtp", "--spec-draft-n-max", "2")
+    $mtpArgs = @("--spec-type", "draft-mtp", "--spec-draft-n-max", "1")
 }
 
 $visionArgs = @()

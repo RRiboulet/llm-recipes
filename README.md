@@ -8,7 +8,7 @@ Tuned llama.cpp recipes for running frontier open-weight LLMs on a modest Window
 |---|---|---|---|---|---|
 | [Inkling 2 Mini](#inkling-2-mini-recipe) | thinkingmachines/Inkling-2-Mini (26.4B MoE) | unsloth UD-Q3_K_XL | 5.4B eff. | **~9.1 t/s** (empty to 8k-filled ctx) | 131 072 |
 | [Qwen 3.6 35B A3B](#qwen-36-35b-a3b-recipe) | Qwen3.6-35B-A3B | unsloth UD-Q3_K_XL | ~3B | **~21 t/s** (MTP on; 19.3 at 6.4k fill) | 131 072 |
-| [Qwen 4 35B A3B](#qwen-4-35b-a3b-recipe) | Qwen4-35B-A3B | unsloth UD-Q3_K_XL | ~3B (+20.5B engram table) | day-zero recipe — not yet benchmarked on this rig | 131 072 (1M native) |
+| [Qwen 4 35B A3B](#qwen-4-35b-a3b-recipe) | Qwen4-35B-A3B | unsloth UD-Q3_K_XL | ~3B (+20.5B engram) | **~16.5 t/s** (MTP d1; 13.7 at 6.4k fill) · PP ~147 | 131 072 (1M native) |
 | [Gemma 4 26B A4B](#gemma-4-26b-a4b-recipe) | google/gemma-4-26B-A4B (25.2B MoE) | unsloth UD-Q3_K_XL | 3.8B | **~15–17 t/s** (empty ctx; 5–13 at 6.4k fill) | 262 144 |
 
 All of them use the same trick that makes MoE models viable on an 8 GB GPU + slow DDR4:
@@ -129,7 +129,7 @@ Prompt processing: **75.8 t/s** at n-cpu-moe 36 vs 40 t/s at 32 (6.4k tokens). T
 
 [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (launched 2026-12-04, Apache-2.0) is Qwen's new 35B MoE: **3B active parameters**, plus a **20.5B n-gram ("engram") embedding table** at layer 2 and a **2B MTP head**. 40 layers in a 3+1 pattern (3× Gated DeltaNet → MoE, then 1× sparse attention → MoE), hidden 2048, 256 experts with 8 active, **1M native context**, vision input. Same trick as the other recipes — attention, KV cache, dense layers in VRAM; **experts in RAM via `--n-cpu-moe`; the engram table demand-paged from disk** so it never eats VRAM.
 
-**Engine: Unsloth prebuilt `b12966-mix-e49c75f` (Vulkan)** — the day-zero build released 2026-12-04, merging upstream b12966 with `model: qwen4` (ggml-org/llama.cpp#33626) and the qwen4exp MTP heads (unslothai/llama.cpp#240). Use the FULL PATH (`C:\Users\Ronan\LLM\llama.cpp-unsloth\llama-server.exe`). The winget b11433 on PATH and the older Unsloth b12649 **predate Qwen4 support and cannot load this model** (`unknown model architecture`).
+**Engine: Unsloth prebuilt `b12966-mix-e49c75f` (Vulkan)** — the day-zero build released 2026-12-04, merging upstream b12966 with `model: qwen4` (ggml-org/llama.cpp#33626, merged 2026-12-03) and the qwen4exp MTP heads (unslothai/llama.cpp#240). Use the FULL PATH (`C:\Users\Ronan\LLM\llama.cpp-unsloth\llama-server.exe`). The winget b11433 on PATH and the older Unsloth b12649 **predate Qwen4 support and cannot load this model** (`unknown model architecture`). Full sweep in `benchmarks/qwen4-phase*.csv`: **`--n-cpu-moe 36` wins again** (same split as Qwen3.6, and the profile is non-monotonic the same way), threads 8, ubatch 256 — and **draft-mtp at depth 1**: depth 1 beats Unsloth's default depth 2 on this hybrid GPU/RAM split (17.2 vs 16.2 warm medians; the d2 default is tuned for full-GPU rigs).
 
 ```powershell
 # Recommended: just run scripts\start-qwen4.bat
@@ -145,11 +145,31 @@ Prompt processing: **75.8 t/s** at n-cpu-moe 36 vs 40 t/s at 32 (6.4k tokens). T
   --threads 8 --threads-batch 8 --ubatch-size 256 `
   --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 `
   --repeat-penalty 1.00 --presence-penalty 0.00 `
-  --spec-type draft-mtp --spec-draft-n-max 2 `
+  --spec-type draft-mtp --spec-draft-n-max 1 `
   --jinja
 ```
 
 Point `--model` at the `00001-of-00002` file; llama.cpp picks up the second shard (the engram table) automatically.
+
+### Measured (Unsloth b12966, ctx 131072, q8_0 KV, threads 8, warm cache)
+
+| Config | Decode t/s |
+|---|---|
+| no MTP | 14.2–14.9 |
+| **draft-mtp depth 1 (recipe), 5-run validation** | **16.4–17.4** (median 16.5; best warm runs 18.3–18.7) |
+| draft-mtp depth 2 (Unsloth default) | 14.4–18.8, warm median 16.2 |
+| draft-mtp depth 4 | 9.4–14.4 (rejected drafts waste compute) |
+| **6.4k context filled, d1, ubatch 256** | **13.7 decode / 146.6 PP** |
+| 6.4k fill, ubatch 512 / 1024 | 10.5 / 10.7 decode, 163.5 / 174.5 PP (PP up, decode down) |
+| ctx 262144, d1 | 11.3 empty / 12.8 at 6.4k fill, PP 108.8 — fits the 8 GB A750, ~30% slower |
+| n-cpu-moe 28 / 32 (phase A, partly cold) / 38 / 40 / 42 / 44 (phase B, warm interleaved) | 14.0 / 13.3 / 15.3 / 15.4 / 13.9 / 14.9 medians |
+| threads 6 / 10 / 12 (d2) | 16.1 / 15.1 / 6.8 (12 collapses as always) |
+| `--load-mode none` (no mmap) | 15.2 — slower, keep mmap + lazy |
+| `--moe-cache-mib auto` | no gain (medians 15.7–17.4 ≈ baseline) |
+
+The n-cpu-moe profile is non-monotonic like Qwen3.6's and lands on the same 36; 28/32 are clearly worse (more VRAM pressure on the shared A750), 42 is the worst of the top half. MTP d1 draft acceptance runs 0.5–0.9 (mean draft len 1.6) with no invalid tokens across the whole sweep. The first generation after a fresh load pays soft-page-fault costs — a long-running server sits at the top of the range.
+
+**vs Qwen 3.6 35B-A3B:** decode ~16.5 vs ~21 t/s (the per-token engram lookup + DeltaNet conv add work), but prompt processing is **~2×** (146.6 vs 75.8 t/s on the same 6.4k fill) and 262k context actually fits. For coding-agent workloads (long prompts, shorter replies) that is usually the better trade.
 
 ### Why each flag
 
@@ -159,10 +179,10 @@ Point `--model` at the `00001-of-00002` file; llama.cpp picks up the second shar
 | `--mmproj mmproj-F16` | 0.9 GB | Vision encoder (image-text-to-text). Drop it (`$EnableVision = $false` in the script) for text-only. |
 | `--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU` | | Unsloth's recommended engram handling: the n-gram table is demand-paged from SSD/RAM instead of being GPU-offloaded, where it would thrash the 8 GB VRAM. |
 | `--n-gpu-layers 99` | | Put everything possible on the GPU. |
-| `--n-cpu-moe 36` | starting point | Experts of layers 0-35 in RAM, 36-39 in VRAM — carried over from the Qwen3.6 sweep (also 40 layers). **Not yet swept for Qwen4 on this rig** — run `benchmarks/bench-qwen4.sh` and tune (the Qwen3.6 profile was non-monotonic). |
+| `--n-cpu-moe 36` | measured | Experts of layers 0-35 in RAM, 36-39 in VRAM — **the measured winner, same split as Qwen3.6**. Profile is non-monotonic: 28/32 clearly worse, 38/40 slightly behind, 42 the worst (see `benchmarks/qwen4-phase{A,B}-results.csv`). |
 | `--flash-attn on` + `--cache-type-k/v q8_0` | | 10 of 40 layers are full attention (every 4th); flash-attn + q8_0 KV keeps 131k context in VRAM (~1.7 GB). |
-| `--threads 8 --ubatch-size 256` | | Winners on the 6C/12T i5-12400F in every previous sweep (threads 12 collapses; ubatch 256 was best for prompt processing). |
-| `--spec-type draft-mtp --spec-draft-n-max 2` | embedded MTP | The MTP head is embedded in every Unsloth quant — no separate draft file. Depth 2 is Unsloth's recommended default (~1.3× decode on their benchmarks). Toggle `$EnableMTP` in the script. |
+| `--threads 8 --ubatch-size 256` | measured | Threads: 6 ties (16.1 vs 16.0), 10 loses, 12 collapses (6.8). Ubatch 256 keeps decode at fill highest (13.7 vs ~10.7 at 1024); PP still rises to 174.5 at ub 1024 if you prefer PP over decode. |
+| `--spec-type draft-mtp --spec-draft-n-max 1` | embedded MTP | The MTP head is embedded in every Unsloth quant — no separate draft file. **Depth 1 measured faster than the d2 default on this hybrid split** (17.2 vs 16.2 warm medians): each extra draft step ping-pongs across the CPU/GPU expert boundary. Acceptance 0.5–0.9, no invalid tokens. Toggle `$EnableMTP` in the script (off costs ~12%). |
 | `--temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0` | | **Qwen4's official thinking-mode sampling — different from Qwen3.6's 0.6/0.95/20.** Non-thinking mode: `--reasoning off` + `temp 0.7, top-p 0.8, presence-penalty 1.5` (model card / Unsloth guide). |
 | `--ctx-size 131072` | | 128k fits VRAM at q8_0 KV with the 10 full-attention layers. Native max is 1M — anything above ~131k needs a VRAM budget check first. |
 | `--jinja` | | Chat template; reasoning effort via `reasoning_effort` (default `high`; also `xhigh`/`low`/`off`). |
@@ -190,8 +210,9 @@ Engine: `app-b12966-mix-e49c75f-windows-x64-vulkan.zip` from [unslothai/llama.cp
 
 ### Notes
 
-- Day-zero recipe (2026-12-04): flags follow Unsloth's Qwen4 guide plus this repo's Qwen3.6 tuning, but **decode/PP numbers are not measured yet on the A750 rig** — `benchmarks/bench-qwen4.sh` sweeps `--n-cpu-moe` (start at 36), MTP on/off, a 6.4k fill and a chat sanity check; fill `qwen4-phaseA-results.csv` and this table when done.
-- Thinking model: responses come back with `reasoning_content` first; give it enough `max_tokens` or the answer stays inside the reasoning block.
+- Full sweep 2026-12-04 on the A750 rig (`benchmarks/bench-qwen4{,-b,-c,-d,-e}.sh` → `qwen4-phase{A,B,C,D,E}-results.csv`): phases A/B sweep the split, C the knobs, D the d1/d2 head-to-head (8 samples per side, warm-up discarded), E the final validation. `--load-mode none` and `--moe-cache-mib auto` were benchmarked and rejected.
+- Thinking model: responses come back with `reasoning_content` first; give it enough `max_tokens` or the answer stays inside the reasoning block. The b12966 server enables "preserve thinking" (carries reasoning across turns) by default.
+- 262k context fits the 8 GB A750 (~11–13 t/s, PP 108.8) if you need it — raise `--ctx-size` and accept the decode cost; native max is 1M.
 - Unsloth's hardware table: the 3-bit quant needs ~17-19 GB RAM+VRAM with the engram on SSD — fits this 32 GB RAM + 8 GB VRAM box once the experts are split with `--n-cpu-moe`.
 
 ## Gemma 4 26B A4B recipe

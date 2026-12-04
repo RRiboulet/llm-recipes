@@ -1,0 +1,11 @@
+scenario,tps
+E1-final-run1,16.38
+E1-final-run2,16.52
+E1-final-run3,16.35
+E1-final-run4,17.37
+E1-final-run5,16.48
+E2-fill-ub256,decode,13.74,,,PP,146.6,,,prompt_n,6406
+E2-fill-ub512,decode,10.48,,,PP,163.5,,,prompt_n,6406
+E2-fill-ub1024,decode,10.67,,,PP,174.5,,,prompt_n,6406
+E5-ctx262k-empty,11.31
+E5-ctx262k-fill,decode,12.79,,,PP,108.8,,,prompt_n,6406

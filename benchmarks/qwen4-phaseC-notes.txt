@@ -1,0 +1,3 @@
+availableMB_at_start: 24708
+availableMB_after_C7: 25050
+availableMB_at_end: 25034
