@@ -12,7 +12,7 @@ LOGDIR=$BASE/logs
 PROMPT='{"prompt": "Write a detailed technical essay about the history and future of computer graphics hardware:", "n_predict": 128, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "stream": false}'
 MTP1="--spec-type draft-mtp --spec-draft-n-max 1"
 
-echo "scenario,tps" > $BASE/qwen4-phaseE-results.csv
+echo "scenario,decode_tps,prompt_tps,prompt_n" > $BASE/qwen4-phaseE-results.csv
 
 gen_tps() {
   curl -s -m 300 http://127.0.0.1:$PORT/completion -H "Content-Type: application/json" -d "$PROMPT" | \
@@ -49,7 +49,7 @@ print(json.dumps({'prompt': fill + ' Continue the technical discussion:', 'n_pre
 
 fill_stats() {
   gen_fill | curl -s -m 900 http://127.0.0.1:$PORT/completion -H "Content-Type: application/json" -d @- | \
-    python -c "import json,sys; r=json.load(sys.stdin); t=r.get('timings',{}); print('decode %.2f | PP %.1f | prompt_n %d' % (t.get('predicted_per_second',0), t.get('prompt_per_second',0), t.get('prompt_n',0)))"
+    python -c "import json,sys; r=json.load(sys.stdin); t=r.get('timings',{}); print('%s,%s,%s' % (t.get('predicted_per_second',0), t.get('prompt_per_second',0), t.get('prompt_n',0)))"
 }
 
 # E1: headline — 5 runs, empty ctx, ub 256
@@ -77,7 +77,7 @@ fi
 # E2-E4: 6.4k fill at ubatch 256 / 512 / 1024
 for UB in 256 512 1024; do
   if start_server 131072 $UB fill-ub$UB; then
-    echo "E2-fill-ub$UB,$(fill_stats | tr ' |' ',,')" >> $BASE/qwen4-phaseE-results.csv
+    echo "E2-fill-ub$UB,$(fill_stats)" >> $BASE/qwen4-phaseE-results.csv
     stop_server
   else
     echo "E2-fill-ub$UB,FAILED" >> $BASE/qwen4-phaseE-results.csv
@@ -88,7 +88,7 @@ done
 # E5: ctx 262144 probe
 if start_server 262144 256 ctx262k; then
   echo "E5-ctx262k-empty,$(gen_tps)" >> $BASE/qwen4-phaseE-results.csv
-  echo "E5-ctx262k-fill,$(fill_stats | tr ' |' ',,')" >> $BASE/qwen4-phaseE-results.csv
+  echo "E5-ctx262k-fill,$(fill_stats)" >> $BASE/qwen4-phaseE-results.csv
   stop_server
 else
   echo "E5-ctx262k,FAILED_TO_LOAD" >> $BASE/qwen4-phaseE-results.csv
